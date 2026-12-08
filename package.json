@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-roofmanager",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Roof Manager for n8n: order roof measurement reports, read measurements and material take-offs, and keep customers, leads and jobs in sync. Trigger workflows when a report is delivered.",
   "keywords": [
     "n8n-community-node-package",

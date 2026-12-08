@@ -12,6 +12,12 @@ import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workf
 
 const BASE_URL = 'https://www.roofmanager.ca/v1';
 
+/** The most GET /reports returns per page; further pages follow `next_cursor`. */
+const REPORTS_PAGE_SIZE = 50;
+
+/** The most GET /customers, /leads and /jobs return. These endpoints have no paging. */
+const CRM_LIST_MAX = 200;
+
 // ── Field definitions ──────────────────────────────────────────────────────
 
 const resourceField: INodeProperties = {
@@ -183,16 +189,6 @@ const reportFields: INodeProperties[] = [
 		displayOptions: { show: { resource: ['report'], operation: ['order'] } },
 	},
 	{
-		displayName: 'Address Token',
-		name: 'addressToken',
-		type: 'string',
-		typeOptions: { password: true },
-		default: '',
-		description:
-			'Token from Address → Check (valid 15 minutes). Leave empty and the node checks the address itself and orders at the building it finds.',
-		displayOptions: { show: { resource: ['report'], operation: ['order'] } },
-	},
-	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
 		type: 'collection',
@@ -200,6 +196,15 @@ const reportFields: INodeProperties[] = [
 		default: {},
 		displayOptions: { show: { resource: ['report'], operation: ['order'] } },
 		options: [
+			{
+				displayName: 'Address Token',
+				name: 'address_token',
+				type: 'string',
+				typeOptions: { password: true },
+				default: '',
+				description:
+					'Token from Address → Check (valid 15 minutes). Leave empty and the node checks the address itself and orders at the building it finds.',
+			},
 			{
 				displayName: 'Allow Duplicate',
 				name: 'allow_duplicate',
@@ -267,31 +272,41 @@ const reportFields: INodeProperties[] = [
 		displayOptions: { show: { resource: ['report'], operation: ['get', 'getMeasurements', 'cancel'] } },
 	},
 	{
-		displayName: 'Sections',
-		name: 'sections',
-		type: 'multiOptions',
-		default: ['summary'],
-		description: 'Which parts of the measurements to return',
-		options: [
-			{ name: 'Areas', value: 'areas' },
-			{ name: 'Edges', value: 'edges' },
-			{ name: 'Faces', value: 'faces' },
-			{ name: 'Materials', value: 'materials' },
-			{ name: 'Summary', value: 'summary' },
-			{ name: 'Waste', value: 'waste' },
-		],
+		displayName: 'Options',
+		name: 'options',
+		type: 'collection',
+		placeholder: 'Add Option',
+		default: {},
 		displayOptions: { show: { resource: ['report'], operation: ['getMeasurements'] } },
-	},
-	{
-		displayName: 'Units',
-		name: 'units',
-		type: 'options',
-		default: 'imperial',
 		options: [
-			{ name: 'Imperial (Sq Ft, Ft)', value: 'imperial' },
-			{ name: 'Metric (M², M)', value: 'metric' },
+			{
+				displayName: 'Sections',
+				name: 'sections',
+				type: 'multiOptions',
+				default: ['summary'],
+				description:
+					'Which parts of the measurements to return. Only the summary is returned when this option is not added.',
+				options: [
+					{ name: 'Areas', value: 'areas' },
+					{ name: 'Edges', value: 'edges' },
+					{ name: 'Faces', value: 'faces' },
+					{ name: 'Materials', value: 'materials' },
+					{ name: 'Summary', value: 'summary' },
+					{ name: 'Waste', value: 'waste' },
+				],
+			},
+			{
+				displayName: 'Units',
+				name: 'units',
+				type: 'options',
+				default: 'imperial',
+				description: 'Units of the measurements. Imperial is used when this option is not added.',
+				options: [
+					{ name: 'Imperial (Sq Ft, Ft)', value: 'imperial' },
+					{ name: 'Metric (M², M)', value: 'metric' },
+				],
+			},
 		],
-		displayOptions: { show: { resource: ['report'], operation: ['getMeasurements'] } },
 	},
 	{
 		displayName: 'Filters',
@@ -409,6 +424,7 @@ const customerFields: INodeProperties[] = [
 		displayName: 'Kind',
 		name: 'kind',
 		type: 'options',
+		required: true,
 		default: 'note',
 		options: [
 			{ name: 'Call', value: 'call' },
@@ -635,15 +651,36 @@ const jobFields: INodeProperties[] = [
 	},
 ];
 
-const limitFields: INodeProperties[] = [
+const listFields: INodeProperties[] = [
 	{
+		displayName: 'Return All',
+		name: 'returnAll',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to return all results or only up to a given limit',
+		displayOptions: { show: { resource: ['report'], operation: ['getAll'] } },
+	},
+	{
+		// Any number works here: the node reads as many pages as it takes.
 		displayName: 'Limit',
 		name: 'limit',
 		type: 'number',
-		typeOptions: { minValue: 1, maxValue: 200 },
+		typeOptions: { minValue: 1 },
 		default: 50,
 		description: 'Max number of results to return',
-		displayOptions: { show: { operation: ['getAll'] } },
+		displayOptions: { show: { resource: ['report'], operation: ['getAll'], returnAll: [false] } },
+	},
+	{
+		// No Return All here: the API has no cursor or page parameter for customers,
+		// leads and jobs, only a limit of up to 200.
+		displayName: 'Limit',
+		name: 'limit',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: CRM_LIST_MAX },
+		default: 50,
+		description: 'Max number of results to return',
+		hint: 'The Roof Manager API does not page this list, so 200 is the most it can return',
+		displayOptions: { show: { resource: ['customer', 'job', 'lead'], operation: ['getAll'] } },
 	},
 ];
 
@@ -656,14 +693,6 @@ function clean(obj: IDataObject): IDataObject {
 		out[k] = v;
 	}
 	return out;
-}
-
-/** The list endpoints answer { <things>: [...], ... }: return the array. */
-function firstArray(res: IDataObject): IDataObject[] {
-	for (const v of Object.values(res)) {
-		if (Array.isArray(v)) return v as IDataObject[];
-	}
-	return [res];
 }
 
 async function roofManagerRequest(
@@ -688,6 +717,41 @@ async function roofManagerRequest(
 	}
 }
 
+/** GET /reports, following `next_cursor` until there are no more pages or `max` is reached. */
+async function listReports(
+	ctx: IExecuteFunctions,
+	filters: IDataObject,
+	max: number,
+): Promise<IDataObject[]> {
+	const reports: IDataObject[] = [];
+	let cursor: string | undefined;
+	while (reports.length < max) {
+		const qs: IDataObject = {
+			...filters,
+			limit: Math.min(REPORTS_PAGE_SIZE, max - reports.length),
+		};
+		if (cursor) qs.cursor = cursor;
+		const page = await roofManagerRequest(ctx, 'GET', '/reports', undefined, qs);
+		reports.push(...((page.results as IDataObject[] | undefined) ?? []));
+		const next = page.next_cursor as string | null | undefined;
+		if (!next || next === cursor) break;
+		cursor = next;
+	}
+	return reports;
+}
+
+/** GET /customers, /leads or /jobs: one request, because these endpoints have no paging. */
+async function listCrm(
+	ctx: IExecuteFunctions,
+	key: 'customers' | 'leads' | 'jobs',
+	itemIndex: number,
+): Promise<IDataObject[]> {
+	const qs = clean(ctx.getNodeParameter('filters', itemIndex, {}) as IDataObject);
+	qs.limit = Math.min(ctx.getNodeParameter('limit', itemIndex, 50) as number, CRM_LIST_MAX);
+	const res = await roofManagerRequest(ctx, 'GET', `/${key}`, undefined, qs);
+	return (res[key] as IDataObject[] | undefined) ?? [];
+}
+
 // ── Node ───────────────────────────────────────────────────────────────────
 
 export class RoofManager implements INodeType {
@@ -709,11 +773,11 @@ export class RoofManager implements INodeType {
 			resourceField,
 			...operationFields,
 			...addressFields,
+			...listFields,
 			...reportFields,
 			...customerFields,
 			...leadFields,
 			...jobFields,
-			...limitFields,
 		],
 	};
 
@@ -738,8 +802,8 @@ export class RoofManager implements INodeType {
 				} else if (resource === 'report') {
 					if (operation === 'order') {
 						const address = this.getNodeParameter('address', i) as string;
-						let addressToken = this.getNodeParameter('addressToken', i, '') as string;
 						const extra = clean(this.getNodeParameter('additionalFields', i, {}) as IDataObject);
+						let addressToken = String(extra.address_token ?? '');
 						if (!extra.latitude || !extra.longitude) {
 							delete extra.latitude;
 							delete extra.longitude;
@@ -772,8 +836,9 @@ export class RoofManager implements INodeType {
 						result = await roofManagerRequest(this, 'GET', `/reports/${jobId}`);
 					} else if (operation === 'getMeasurements') {
 						const jobId = encodeURIComponent(this.getNodeParameter('jobId', i) as string);
-						const sections = this.getNodeParameter('sections', i, []) as string[];
-						const units = this.getNodeParameter('units', i, 'imperial') as string;
+						const options = this.getNodeParameter('options', i, {}) as IDataObject;
+						const sections = (options.sections as string[] | undefined) ?? ['summary'];
+						const units = (options.units as string | undefined) ?? 'imperial';
 						result = await roofManagerRequest(this, 'GET', `/reports/${jobId}/measurements`, undefined, {
 							sections: sections.length ? sections.join(',') : 'all',
 							units,
@@ -783,8 +848,9 @@ export class RoofManager implements INodeType {
 						result = await roofManagerRequest(this, 'DELETE', `/reports/${jobId}`);
 					} else {
 						const qs = clean(this.getNodeParameter('filters', i, {}) as IDataObject);
-						qs.limit = Math.min(this.getNodeParameter('limit', i, 20) as number, 50);
-						result = firstArray(await roofManagerRequest(this, 'GET', '/reports', undefined, qs));
+						const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+						const max = returnAll ? Infinity : (this.getNodeParameter('limit', i, 50) as number);
+						result = await listReports(this, qs, max);
 					}
 				} else if (resource === 'customer') {
 					if (operation === 'create') {
@@ -817,9 +883,7 @@ export class RoofManager implements INodeType {
 						};
 						result = await roofManagerRequest(this, 'POST', `/customers/${id}/notes`, body, undefined, idem);
 					} else {
-						const qs = clean(this.getNodeParameter('filters', i, {}) as IDataObject);
-						qs.limit = this.getNodeParameter('limit', i, 50) as number;
-						result = firstArray(await roofManagerRequest(this, 'GET', '/customers', undefined, qs));
+						result = await listCrm(this, 'customers', i);
 					}
 				} else if (resource === 'lead') {
 					if (operation === 'create') {
@@ -841,9 +905,7 @@ export class RoofManager implements INodeType {
 							idem,
 						);
 					} else {
-						const qs = clean(this.getNodeParameter('filters', i, {}) as IDataObject);
-						qs.limit = this.getNodeParameter('limit', i, 50) as number;
-						result = firstArray(await roofManagerRequest(this, 'GET', '/leads', undefined, qs));
+						result = await listCrm(this, 'leads', i);
 					}
 				} else if (resource === 'job') {
 					if (operation === 'create') {
@@ -860,9 +922,7 @@ export class RoofManager implements INodeType {
 						const id = encodeURIComponent(this.getNodeParameter('jobId', i) as string);
 						result = await roofManagerRequest(this, 'GET', `/jobs/${id}`);
 					} else {
-						const qs = clean(this.getNodeParameter('filters', i, {}) as IDataObject);
-						qs.limit = this.getNodeParameter('limit', i, 50) as number;
-						result = firstArray(await roofManagerRequest(this, 'GET', '/jobs', undefined, qs));
+						result = await listCrm(this, 'jobs', i);
 					}
 				} else {
 					throw new NodeOperationError(this.getNode(), `Unknown resource: ${resource}`, {

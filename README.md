@@ -35,11 +35,11 @@ There are two kinds of key:
 
 **Roof Report**
 - **Order**: order a report for an address in Canada or the United States.
-  - The node checks the address first and orders at the building it finds. To choose the building yourself, pass the **Address Token** from *Address → Check*.
+  - The node checks the address first and orders at the building it finds. To choose the building yourself, add **Address Token** under *Additional Fields* and pass the token from *Address → Check*.
   - Set a **Client Reference** (for example your CRM job number). Then running the workflow again returns the existing report instead of ordering a second one.
 - **Get**: get a report's status, and its summary and PDF link when it is ready.
-- **Get Many**: list reports, filtered by status or client reference.
-- **Get Measurements**: get areas, edges, faces, materials and waste, in imperial or metric units.
+- **Get Many**: list reports, filtered by status or client reference. Turn on **Return All** to get every report; the node reads all the pages.
+- **Get Measurements**: get the summary. Under *Options*, choose other **Sections** (areas, edges, faces, materials, waste) and metric **Units**.
 - **Cancel**: cancel a report that is still queued. The credit is returned.
 
 **Address**
@@ -54,6 +54,8 @@ There are two kinds of key:
 
 **Job**
 - Create, Get, Get Many.
+
+Customer, Lead and Job **Get Many** have a **Limit** of up to 200 and no *Return All*, because the Roof Manager API does not page those lists. Use the filters to narrow them.
 
 **Account**
 - Get: the account name, its mode (live or test) and the report credit balance.
