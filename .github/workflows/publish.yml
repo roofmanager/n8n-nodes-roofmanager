@@ -4,7 +4,7 @@ name: Publish to npm
 # with a provenance statement (from 2026-05-01). Publish by creating a GitHub release
 # (tag v<version>, matching package.json), or run this workflow by hand.
 # Auth = npm trusted publishing (GitHub OIDC, no token): configured on npmjs.com under
-# the package's Settings -> Trusted Publisher (repo ethan8585g/n8n-nodes-roofmanager,
+# the package's Settings -> Trusted Publisher (repo roofmanager/n8n-nodes-roofmanager,
 # workflow publish.yml). Needs npm >= 11.5.1, hence the npm upgrade step.
 on:
   release:

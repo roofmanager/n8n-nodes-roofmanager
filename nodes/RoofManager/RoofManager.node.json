@@ -5,6 +5,6 @@
 	"categories": ["Productivity", "Sales"],
 	"resources": {
 		"credentialDocumentation": [{ "url": "https://www.roofmanager.ca/ai-connector" }],
-		"primaryDocumentation": [{ "url": "https://github.com/ethan8585g/n8n-nodes-roofmanager#readme" }]
+		"primaryDocumentation": [{ "url": "https://github.com/roofmanager/n8n-nodes-roofmanager#readme" }]
 	}
 }

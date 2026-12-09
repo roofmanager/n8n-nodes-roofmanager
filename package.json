@@ -19,7 +19,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ethan8585g/n8n-nodes-roofmanager.git"
+    "url": "git+https://github.com/roofmanager/n8n-nodes-roofmanager.git"
   },
   "scripts": {
     "build": "n8n-node build",
